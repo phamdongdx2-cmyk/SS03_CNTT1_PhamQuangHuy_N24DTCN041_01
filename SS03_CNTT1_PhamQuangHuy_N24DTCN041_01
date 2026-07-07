@@ -1,0 +1,213 @@
+chọn đáp án C
+tại sao Phương án B tối ưu nhất
+Phương án B tuân thủ xuất sắc các nguyên tắc của kỹ thuật Chain-of-Thought (CoT) và cấu trúc cấu tạo Prompt chuyên nghiệp nhờ các yếu tố sau:
+
+Áp dụng xuất sắc kỹ thuật Chain-of-Thought (CoT)
+Yêu cầu tư duy từng bước: Câu lệnh điều hướng rõ ràng: "Đừng viết code ngay. Hãy phân tích và suy luận từng bước...". Điều này buộc AI phải kích hoạt khả năng suy luận tuyến tính, giảm thiểu hiện tượng "ảo tưởng" (hallucination) thường gặp khi xử lý logic phức tạp.
+
+Giảm thiểu lỗi ranh giới bậc thuế: Bằng cách bắt AI liệt kê công thức từng bậc riêng lẻ (Bước 2) và thực hiện Dry-run (chạy thử bằng tay với số liệu cụ thể ở Bước 3), AI sẽ tự kiểm tra được tính đúng đắn của thuật toán trước khi chuyển hóa thành mã nguồn.
+
+Đầy đủ cấu trúc 5 thành phần của một Prompt chuẩn
+Vai trò (Role): "Hãy đóng vai trò là một Java Developer chuyên nghiệp kiêm chuyên gia tài chính." -> Định hình chuyên môn kép cho AI để vừa giỏi code, vừa hiểu luật thuế.
+
+Mục tiêu (Context/Goal): "Nhiệm vụ của bạn là viết một class Java tính thuế thu nhập cá nhân (TNCN) lũy tiến..."
+
+Ngữ cảnh (Context): Cung cấp chi tiết biểu thuế 7 bậc quy định hiện hành cùng các thông số giảm trừ gia cảnh (bản thân 11M, người phụ thuộc 4.4M) và bảo hiểm (10.5%).
+
+Ràng buộc (Constraints): "Sử dụng Java 17, kiểu dữ liệu BigDecimal để tránh sai số..." -> Chặn đứng nguy cơ AI sử dụng double/float gây sai số tiền tệ.
+
+Định dạng đầu ra (Output Format): Yêu cầu phân tích 4 bước cụ thể và trả về mã nguồn nằm trong khối code markdown rõ ràng.
+
+lý do loại trừ các phương án còn lại
+Phương án A (Loại)
+Nhược điểm: Đây là một prompt quá thô (gần như Zero-shot), thiếu toàn bộ các thành phần quan trọng như Ràng buộc, Ngữ cảnh và Định dạng.
+
+Nguy cơ lỗi logic: AI không được cung cấp biểu thuế cụ thể nên khả năng cao sẽ lấy thông tin cũ hoặc tự bịa ra các con số. Việc không quy định kiểu dữ liệu chắc chắn sẽ khiến AI dùng double hoặc int, dẫn đến sai số nghiêm trọng khi làm tròn tiền thuế.
+
+Phương án C (Loại)
+Nhược điểm: Mặc dù tiêu đề có vẻ "cao cấp" (Senior Developer, tối ưu hiệu năng) nhưng lại mắc sai lầm nghiêm trọng về mặt kiến trúc hệ thống.
+
+Nguy cơ lỗi logic: * Lạm dụng Parallel Stream: Việc dùng Java Stream API song song để tính toán 7 bậc thuế lũy tiến cho một giao dịch là hoàn toàn vô giá trị và phản tác dụng. Biểu thuế chỉ có 7 phần tử, chi phí để khởi tạo, chia nhỏ tác vụ (fork/join) của Parallel Stream lớn hơn rất nhiều so với tính toán tuần tự, gây suy giảm hiệu năng nghiêm trọng (Overhead).
+
+Thiếu ràng buộc cốt lõi: Phương án C không hề ép buộc AI sử dụng BigDecimal và cũng không đưa ra quy trình suy luận từng bước (CoT), khiến thuật toán dễ bị sai sót ở các ranh giới chuyển bậc thuế.
+
+mã nguồn: 
+package com.financial.pit;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.List;
+/**
+ * Lớp tính Thuế Thu Nhập Cá Nhân (TNCN) lũy tiến từng phần theo quy định của Việt Nam.
+ * Sử dụng Java 17 và BigDecimal để đảm bảo độ chính xác tài chính.
+ */
+public class PitCalculator {
+    // Các hằng số định mức giảm trừ theo quy định (VND)
+    public static final BigDecimal PERSONAL_DEDUCTION = new BigDecimal("11000000"); // 11 triệu VND
+    public static final BigDecimal DEPENDENT_DEDUCTION = new BigDecimal("4400000"); // 4.4 triệu VND/người
+    public static final BigDecimal INSURANCE_RATE = new BigDecimal("0.105"); // 10.5% tổng thu nhập
+    // Danh sách các bậc thuế lũy tiến
+    private static final List<TaxBracket> TAX_BRACKETS = new ArrayList<>();
+    static {
+        // Khởi tạo các bậc thuế lũy tiến theo yêu cầu
+        // Bậc 1: Đến 5 triệu VND (5%)
+        TAX_BRACKETS.add(new TaxBracket(new BigDecimal("0"), new BigDecimal("5000000"), new BigDecimal("0.05")));
+        // Bậc 2: Trên 5 triệu đến 10 triệu VND (10%)
+        TAX_BRACKETS.add(new TaxBracket(new BigDecimal("5000000"), new BigDecimal("10000000"), new BigDecimal("0.10")));
+        // Bậc 3: Trên 10 triệu đến 18 triệu VND (15%)
+        TAX_BRACKETS.add(new TaxBracket(new BigDecimal("10000000"), new BigDecimal("18000000"), new BigDecimal("0.15")));
+        // Bậc 4: Trên 18 triệu đến 32 triệu VND (20%)
+        TAX_BRACKETS.add(new TaxBracket(new BigDecimal("18000000"), new BigDecimal("32000000"), new BigDecimal("0.20")));
+        // Bậc 5: Trên 32 triệu đến 52 triệu VND (25%)
+        TAX_BRACKETS.add(new TaxBracket(new BigDecimal("32000000"), new BigDecimal("52000000"), new BigDecimal("0.25")));
+        // Bậc 6: Trên 52 triệu đến 80 triệu VND (30%)
+        TAX_BRACKETS.add(new TaxBracket(new BigDecimal("52000000"), new BigDecimal("80000000"), new BigDecimal("0.30")));
+        // Bậc 7: Trên 80 triệu VND (35%)
+        TAX_BRACKETS.add(new TaxBracket(new BigDecimal("80000000"), null, new BigDecimal("0.35"))); // null đại diện cho vô cực
+    }
+    /**
+     * Record mô tả một bậc thuế
+     */
+    public record TaxBracket(BigDecimal lowerBound, BigDecimal upperBound, BigDecimal rate) {
+        /**
+         * Tính số thuế phải nộp trong phạm vi của bậc này đối với một mức thu nhập tính thuế cho trước.
+         */
+        public BigDecimal calculateTaxForBracket(BigDecimal assessableIncome) {
+            if (assessableIncome.compareTo(lowerBound) <= 0) {
+                return BigDecimal.ZERO;
+            }
+            
+            // Xác định phần thu nhập nằm trong bậc này
+            BigDecimal incomeInBracket;
+            if (upperBound == null) {
+                // Bậc cuối cùng, không có giới hạn trên
+                incomeInBracket = assessableIncome.subtract(lowerBound);
+            } else {
+                BigDecimal limit = assessableIncome.min(upperBound);
+                incomeInBracket = limit.subtract(lowerBound);
+            }
+            
+            return incomeInBracket.multiply(rate);
+        }
+    }
+    /**
+     * Tính toán số thuế TNCN phải nộp dựa trên các thông số đầu vào.
+     *
+     * @param grossIncome      Tổng thu nhập (VND)
+     * @param dependents       Số lượng người phụ thuộc
+     * @param includeInsurance Có tính bảo hiểm bắt buộc (10.5% tổng thu nhập) hay không
+     * @return Kết quả chi tiết tính toán thuế TNCN
+     */
+    public static CalculationResult calculatePit(BigDecimal grossIncome, int dependents, boolean includeInsurance) {
+        if (grossIncome == null || grossIncome.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Tổng thu nhập không hợp lệ.");
+        }
+        if (dependents < 0) {
+            throw new IllegalArgumentException("Số người phụ thuộc không thể âm.");
+        }
+        // 1. Tính tiền bảo hiểm (nếu có)
+        BigDecimal insurance = includeInsurance 
+                ? grossIncome.multiply(INSURANCE_RATE).setScale(0, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        // 2. Tính giảm trừ gia cảnh
+        BigDecimal dependentDeductionTotal = DEPENDENT_DEDUCTION.multiply(BigDecimal.valueOf(dependents));
+        BigDecimal totalDeductions = PERSONAL_DEDUCTION.add(dependentDeductionTotal).add(insurance);
+        // 3. Tính thu nhập tính thuế (Assessable Income)
+        BigDecimal assessableIncome = grossIncome.subtract(totalDeductions);
+        if (assessableIncome.compareTo(BigDecimal.ZERO) < 0) {
+            assessableIncome = BigDecimal.ZERO;
+        }
+        // 4. Tính thuế lũy tiến từng phần qua các bậc
+        BigDecimal totalTax = BigDecimal.ZERO;
+        List<BracketCalculationDetails> details = new ArrayList<>();
+        for (int i = 0; i < TAX_BRACKETS.size(); i++) {
+            TaxBracket bracket = TAX_BRACKETS.get(i);
+            BigDecimal taxForBracket = bracket.calculateTaxForBracket(assessableIncome)
+                    .setScale(0, RoundingMode.HALF_UP);
+            
+            totalTax = totalTax.add(taxForBracket);
+            
+            // Lưu thông tin chi tiết của từng bậc để tiện theo dõi
+            details.add(new BracketCalculationDetails(i + 1, bracket.lowerBound(), bracket.upperBound(), bracket.rate(), taxForBracket));
+        }
+        return new CalculationResult(
+                grossIncome.setScale(0, RoundingMode.HALF_UP),
+                insurance,
+                PERSONAL_DEDUCTION,
+                dependentDeductionTotal,
+                totalDeductions.setScale(0, RoundingMode.HALF_UP),
+                assessableIncome.setScale(0, RoundingMode.HALF_UP),
+                totalTax.setScale(0, RoundingMode.HALF_UP),
+                details
+        );
+    }
+    /**
+     * Record đại diện cho kết quả tính toán chi tiết
+     */
+    public record CalculationResult(
+            BigDecimal grossIncome,
+            BigDecimal insurance,
+            BigDecimal personalDeduction,
+            BigDecimal dependentDeduction,
+            BigDecimal totalDeduction,
+            BigDecimal assessableIncome,
+            BigDecimal totalTax,
+            List<BracketCalculationDetails> bracketDetails
+    ) {
+        @Override
+        public String toString() {
+            StringBuilder sb = new StringBuilder();
+            sb.append(String.format("--- KẾT QUẢ TÍNH THUẾ TNCN LŨY TIẾN ---\n"));
+            sb.append(String.format("Tổng thu nhập (Gross):        %,15.0f VND\n", grossIncome));
+            sb.append(String.format("Giảm trừ bảo hiểm (10.5%%):    %,15.0f VND\n", insurance));
+            sb.append(String.format("Giảm trừ gia cảnh bản thân:   %,15.0f VND\n", personalDeduction));
+            sb.append(String.format("Giảm trừ người phụ thuộc:     %,15.0f VND\n", dependentDeduction));
+            sb.append(String.format("Tổng các khoản giảm trừ:      %,15.0f VND\n", totalDeduction));
+            sb.append(String.format("------------------------------------------\n"));
+            sb.append(String.format("Thu nhập tính thuế:           %,15.0f VND\n", assessableIncome));
+            sb.append(String.format("Tổng thuế TNCN phải nộp:      %,15.0f VND\n", totalTax));
+            sb.append(String.format("==========================================\n"));
+            sb.append("Chi tiết tính theo từng bậc thuế:\n");
+            for (var detail : bracketDetails) {
+                if (detail.taxAmount().compareTo(BigDecimal.ZERO) > 0) {
+                    sb.append(detail.toString()).append("\n");
+                }
+            }
+            return sb.toString();
+        }
+    }
+    /**
+     * Record chi tiết thuế của từng bậc
+     */
+    public record BracketCalculationDetails(
+            int bracketIndex,
+            BigDecimal lowerLimit,
+            BigDecimal upperLimit,
+            BigDecimal rate,
+            BigDecimal taxAmount
+    ) {
+        @Override
+        public String toString() {
+            String limitStr = upperLimit == null 
+                    ? String.format("Trên %,.0f VND", lowerLimit)
+                    : String.format("Từ %,.0f VND đến %,.0f VND", lowerLimit, upperLimit);
+            return String.format("  Bậc %d (%s) - Thuế suất %2.0f%%: %,12.0f VND", 
+                    bracketIndex, limitStr, rate.multiply(BigDecimal.valueOf(100)), taxAmount);
+        }
+    }
+    /**
+     * Hàm main chạy thử nghiệm và kiểm chứng kết quả dry-run
+     */
+    public static void main(String[] args) {
+        // Ví dụ dry-run: Tổng thu nhập 30 triệu VND, 1 người phụ thuộc, không tính bảo hiểm
+        BigDecimal testGrossIncome = new BigDecimal("30000000");
+        int testDependents = 1;
+        boolean calculateInsurance = false;
+        System.out.println(">>> CHẠY THỬ VÍ DỤ DRY-RUN:");
+        CalculationResult result = calculatePit(testGrossIncome, testDependents, calculateInsurance);
+        System.out.println(result);
+        System.out.println("\n>>> CHẠY THỬ VÍ DỤ CÓ TÍNH BẢO HIỂM (10.5%):");
+        CalculationResult resultWithInsurance = calculatePit(testGrossIncome, testDependents, true);
+        System.out.println(resultWithInsurance);
+    }
+}
